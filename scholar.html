@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Echo Scholar — Study + Slang Mode</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --user: #2563eb;
+      --echo: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 680px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+    .sub { margin: 2px 0 0; font-size: 0.82rem; color: var(--muted); }
+    .nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-small {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-small:hover { color: var(--text); border-color: var(--accent); }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 12px 20px 0;
+    }
+    .chip {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); }
+    #chat {
+      height: 430px;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 84%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .user { background: var(--user); align-self: flex-end; border-bottom-right-radius: 4px; }
+    .echo { background: var(--echo); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .typing { font-style: italic; color: var(--muted); }
+    form {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+    input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    button[type="submit"] {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #090d16;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Echo Scholar</h1>
+        <p class="sub">Math • Science • ELA • Slang-fluent study homie</p>
+      </div>
+      <div class="nav">
+        <a class="btn-small" href="index.html">Pro</a>
+        <a class="btn-small" href="friend.html">Friend</a>
+        <button class="btn-small" id="reset-btn" type="button">Clear</button>
+      </div>
+    </header>
+
+    <div class="chips">
+      <button class="chip" type="button" data-msg="quiz me">Quiz me</button>
+      <button class="chip" type="button" data-msg="solve 3x + 5 = 20">Solve 3x + 5 = 20</button>
+      <button class="chip" type="button" data-msg="explain photosynthesis">Photosynthesis</button>
+      <button class="chip" type="button" data-msg="what is a metaphor vs simile">Metaphor vs Simile</button>
+      <button class="chip" type="button" data-msg="essay hook tips">Essay Hook</button>
+      <button class="chip" type="button" data-msg="slang check">Slang Check</button>
+    </div>
+
+    <div id="chat"></div>
+
+    <form id="form">
+      <input id="input" type="text" placeholder="Ask Math/Science/ELA, type 'quiz me', or 'learn: topic => notes'" autocomplete="off" required />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const HISTORY_KEY = "echo_scholar_history_v1";
+    const NOTES_KEY = "echo_scholar_notes_v1";
+
+    const chatEl = document.getElementById("chat");
+    const formEl = document.getElementById("form");
+    const inputEl = document.getElementById("input");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let customNotes = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}");
+    let activeQuiz = null;
+
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null") || [
+      {
+        sender: "echo",
+        text: "Yo, Echo Scholar locked in! 📚 Ask me Math (even equations like 2x + 4 = 14), Science, or ELA concepts, hit 'Quiz me' for flashcards, or teach me your own notes with:\nlearn: topic => facts"
+      }
+    ];
+
+    // Knowledge base: Science, ELA, Math formulas & Slang
+    const knowledge = [
+      // Science
+      {
+        keys: ["photosynthesis"],
+        ans: "Photosynthesis (Science): Plants turn sunlight + water (H2O) + carbon dioxide (CO2) into glucose (sugar) and oxygen inside chloroplasts. Lowkey how plants cook their own food."
+      },
+      {
+        keys: ["mitochondria"],
+        ans: "Mitochondria (Biology): The powerhouse of the cell—converts glucose into ATP energy so your cells actually function."
+      },
+      {
+        keys: ["atom", "proton", "neutron", "electron"],
+        ans: "Atoms (Chemistry): Protons (+) and Neutrons (0) chill in the nucleus at the center, while Electrons (-) orbit around the outside."
+      },
+      {
+        keys: ["newton", "laws of motion", "inertia"],
+        ans: "Newton's 3 Laws (Physics):\n1. Inertia: Things stay still or keep moving unless a force hits them.\n2. F = ma (Force = mass × acceleration).\n3. Every action has an equal and opposite reaction."
+      },
+      {
+        keys: ["states of matter", "solid", "liquid", "gas"],
+        ans: "States of Matter: Solid (tightly packed, fixed shape), Liquid (flows, takes container shape), Gas (spreads out fast). Add heat to move up; cool down to move back."
+      },
+      {
+        keys: ["scientific method", "hypothesis"],
+        ans: "Scientific Method: Observation → Question → Hypothesis (an educated 'if/then' prediction) → Experiment → Data/Analysis → Conclusion."
+      },
+      // ELA
+      {
+        keys: ["metaphor", "simile"],
+        ans: "ELA Cheat Code:\n• Simile compares two things USING 'like' or 'as' (e.g., 'fast as lightning').\n• Metaphor says one thing IS another directly (e.g., 'time is a thief')."
+      },
+      {
+        keys: ["personification"],
+        ans: "Personification (ELA): Giving human traits to non-human things—like 'the wind whispered through the trees' or 'my alarm screamed at me.'"
+      },
+      {
+        keys: ["hyperbole"],
+        ans: "Hyperbole (ELA): Extreme exaggeration not meant literally—like 'I have a million hours of homework tonight.'"
+      },
+      {
+        keys: ["alliteration"],
+        ans: "Alliteration (ELA): Repeating the same starting consonant sound in words close together—like 'Peter Piper picked' or 'cold, calculating coder.'"
+      },
+      {
+        keys: ["thesis", "essay", "hook"],
+        ans: "Essay Blueprint (ELA):\n1. Hook: Grab attention (bold fact, question, or vivid scene).\n2. Bridge: Connect hook to your topic.\n3. Thesis Statement: Your main claim + 2–3 reasons at the end of paragraph 1."
+      },
+      {
+        keys: ["theme", "main idea"],
+        ans: "Theme vs. Main Idea (ELA): Main idea is what the story is literally about; Theme is the deeper life lesson or message (like 'true loyalty requires sacrifice')."
+      },
+      {
+        keys: ["foreshadowing"],
+        ans: "Foreshadowing (ELA): Subtle clues the author drops early in a story that hint at what's going to happen later."
+      },
+      // Math concepts
+      {
+        keys: ["pythagorean", "triangle", "hypotenuse"],
+        ans: "Pythagorean Theorem (Math): a² + b² = c² (only works on right triangles, where c is the longest side across from the 90° angle)."
+      },
+      {
+        keys: ["slope", "y=mx+b", "linear"],
+        ans: "Slope-Intercept Form (Algebra): y = mx + b\n• m = slope (rise over run)\n• b = y-intercept (where the line crosses the y-axis)."
+      },
+      {
+        keys: ["pemdas", "order of operations"],
+        ans: "PEMDAS (Order of Operations): Parentheses → Exponents → Multiplication & Division (left to right) → Addition & Subtraction (left to right)."
+      }
+    ];
+
+    const flashcards = [
+      { q: "Science: What organelle makes ATP energy in a cell?", a: "mitochondria" },
+      { q: "ELA: Is 'Her smile was as bright as the sun' a simile or a metaphor?", a: "simile" },
+      { q: "Math: In y = mx + b, which letter stands for the slope?", a: "m" },
+      { q: "Science: What gas do plants take IN during photosynthesis?", a: "carbon dioxide" },
+      { q: "ELA: What do you call giving human traits to non-human objects?", a: "personification" },
+      { q: "Math: Solve for x: 2x + 6 = 16", a: "5" }
+    ];
+
+    const slangDict = {
+      "no cap": "For real / no lie.",
+      "bet": "Sounds good / agreed / say less.",
+      "lowkey": "Kind of / secretly / subtly.",
+      "highkey": "Very / openly / definitely.",
+      "cooked": "In trouble / exhausted / out of options.",
+      "let him cook": "Let them do their thing—it's going to turn out fire.",
+      "w": "Win / massive success.",
+      "l": "Loss / fail.",
+      "fr": "For real.",
+      "ngl": "Not gonna lie."
+    };
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // Solve simple 1-variable linear equations like: 3x + 5 = 20 or 2x - 4 = 10
+    function solveAlgebra(text) {
+      const clean = text.toLowerCase().replace(/^solve\s*/i, "").replace(/\s+/g, "");
+      const match = clean.match(/^([+-]?\d*)x([+-]\d+)?=([+-]?\d+)$/);
+      if (!match) return null;
+      const aStr = match[1];
+      const a = aStr === "" || aStr === "+" ? 1 : aStr === "-" ? -1 : Number(aStr);
+      const b = match[2] ? Number(match[2]) : 0;
+      const c = Number(match[3]);
+      if (a === 0 || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return null;
+      const x = (c - b) / a;
+      return `Step-by-step:\n1. Start with: ${a}x ${b >= 0 ? "+ " + b : "- " + Math.abs(b)} = ${c}\n2. Move ${b} to the other side: ${a}x = ${c - b}\n3. Divide by ${a}: x = ${Number.isInteger(x) ? x : x.toFixed(3)} ✅`;
+    }
+
+    // Solve arithmetic, percentages (e.g., 20% of 80), sqrt, powers
+    function solveMath(text) {
+      const pct = text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/);
+      if (pct) {
+        const ans = (Number(pct[1]) / 100) * Number(pct[2]);
+        return `${pct[1]}% of ${pct[2]} = ${ans}`;
+      }
+
+      const sqrtMatch = text.toLowerCase().match(/(?:sqrt|square root of)\s*\(?(\d+(?:\.\d+)?)\)?/);
+      if (sqrtMatch) {
+        const val = Math.sqrt(Number(sqrtMatch[1]));
+        return `√${sqrtMatch[1]} = ${Number.isInteger(val) ? val : val.toFixed(4)}`;
+      }
+
+      let expr = text.toLowerCase().replace(/^(?:what is|calculate|math)\s*/i, "").replace(/\^/g, "**").replace(/\s+/g, "");
+      if (!/^[0-9+\-*/().]+$/.test(expr) || !/[+\-*/]/.test(expr)) return null;
+      try {
+        const result = Function(`"use strict"; return (${expr});`)();
+        return typeof result === "number" && Number.isFinite(result) ? `${text.trim()} = ${result}` : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function scholarReply(raw) {
+      const text = raw.trim();
+      const lower = text.toLowerCase();
+
+      // Check active flashcard quiz answer first
+      if (activeQuiz) {
+        const correct = activeQuiz.a;
+        activeQuiz = null;
+        if (lower.includes(correct) || (correct === "carbon dioxide" && lower.includes("co2"))) {
+          return `Massive W! 🔥 "${correct}" is 100% right. Type 'quiz me' for another one!`;
+        }
+        return `Close, no cap—the answer was "${correct}". Type 'quiz me' to run it back!`;
+      }
+
+      // Teach custom study notes: learn: topic => answer
+      if (lower.startsWith("learn:")) {
+        const parts = text.slice(6).split("=>");
+        if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+          return "Use this format to teach me:\nlearn: civil war dates => 1861 to 1865";
+        }
+        const key = parts[0].trim().toLowerCase();
+        const val = parts[1].trim();
+        customNotes[key] = val;
+        localStorage.setItem(NOTES_KEY, JSON.stringify(customNotes));
+        return `Bet, locked into my study notes! Ask me about "${parts[0].trim()}" anytime.`;
+      }
+
+      // Check user's custom taught notes
+      for (const [k, v] of Object.entries(customNotes)) {
+        if (lower.includes(k)) return `From your notes: ${v}`;
+      }
+
+      // Start a quiz
+      if (lower.includes("quiz")) {
+        activeQuiz = pick(flashcards);
+        return `Pop Quiz 🧠\n${activeQuiz.q}`;
+      }
+
+      // Slang check or definitions
+      if (lower.includes("slang check")) {
+        return "Slang Decoder:\n• No cap = for real\n• Bet = agreed\n• Cooked = in trouble\n• Let him cook = let them do their thing\nAsk me 'what does [slang] mean' anytime!";
+      }
+      for (const [term, def] of Object.entries(slangDict)) {
+        if (lower.includes(term) && (lower.includes("mean") || lower.includes("slang") || lower === term)) {
+          return `"${term}" = ${def}`;
+        }
+      }
+
+      // Algebra & Math
+      const alg = solveAlgebra(text);
+      if (alg) return alg;
+
+      const math = solveMath(text);
+      if (math) return math;
+
+      // Science / ELA / Math knowledge base
+      for (const item of knowledge) {
+        if (item.keys.some((k) => lower.includes(k))) {
+          return item.ans;
+        }
+      }
+
+      // Chill friend chat mixed in
+      if (/^(yo|hey|hi|hello|sup|wsg)\b/.test(lower)) {
+        return "Yo! Echo Scholar here. Need help with Math, Science, ELA, or just wanna quiz yourself?";
+      }
+      if (/(tired|cooked|stressed|homework|test|exam)/.test(lower)) {
+        return "You're not cooked, fr—we can knock this out step by step. Drop a math problem, an ELA term, or a science topic you're studying!";
+      }
+
+      return "I don't have that exact topic memorized yet—no cap! Teach it to me right now by typing:\nlearn: your topic => the explanation\nOr hit 'Quiz me' above!";
+    }
+
+    function render(showTyping = false) {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      chatEl.innerHTML = "";
+      for (const m of history) {
+        const div = document.createElement("div");
+        div.className = `msg ${m.sender}`;
+        div.textContent = m.text;
+        chatEl.appendChild(div);
+      }
+      if (showTyping) {
+        const t = document.createElement("div");
+        t.className = "msg echo typing";
+        t.textContent = "Echo is thinking...";
+        chatEl.appendChild(t);
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function send(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      history.push({ sender: "user", text: clean });
+      render(true);
+
+      setTimeout(() => {
+        history.push({ sender: "echo", text: scholarReply(clean) });
+        render(false);
+      }, 450);
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      send(inputEl.value);
+      inputEl.value = "";
+    });
+
+    document.querySelectorAll(".chip").forEach((c) => {
+      c.addEventListener("click", () => send(c.dataset.msg));
+    });
+
+    resetBtn.addEventListener("click", () => {
+      activeQuiz = null;
+      history = [{ sender: "echo", text: "Clean slate! Ask me Math, Science, ELA, or type 'quiz me'." }];
+      render(false);
+    });
+
+    render(false);
+  </script>
+</body>
+</html>
