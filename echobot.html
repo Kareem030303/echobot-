@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Echobot (Echo) — All-In-One AI</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --panel: #111827;
+      --user: #2563eb;
+      --echo: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 700px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+    .sub { margin: 2px 0 0; font-size: 0.82rem; color: #4ade80; }
+    .nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-small {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-small:hover { color: var(--text); border-color: var(--accent); }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 12px 20px 0;
+    }
+    .chip {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); }
+    #chat {
+      height: 440px;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 85%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .user { background: var(--user); align-self: flex-end; border-bottom-right-radius: 4px; }
+    .echo { background: var(--echo); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .typing { font-style: italic; color: var(--muted); }
+    form {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+    input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    button[type="submit"] {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #080c14;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Echobot</h1>
+        <p class="sub">● Online • Friends call me Echo</p>
+      </div>
+      <div class="nav">
+        <a class="btn-small" href="index.html">Pro</a>
+        <a class="btn-small" href="friend.html">Friend</a>
+        <a class="btn-small" href="scholar.html">Scholar</a>
+        <button class="btn-small" id="notes-btn" type="button">Memory</button>
+        <button class="btn-small" id="reset-btn" type="button">Clear</button>
+      </div>
+    </header>
+
+    <div class="chips">
+      <button class="chip" type="button" data-msg="quiz me">Quiz me</button>
+      <button class="chip" type="button" data-msg="solve 3x + 5 = 20">Algebra</button>
+      <button class="chip" type="button" data-msg="explain photosynthesis">Science</button>
+      <button class="chip" type="button" data-msg="metaphor vs simile">ELA</button>
+      <button class="chip" type="button" data-msg="8ball will today be a W?">8-Ball</button>
+      <button class="chip" type="button" data-msg="rock">RPS</button>
+      <button class="chip" type="button" data-msg="tell me a joke">Joke</button>
+      <button class="chip" type="button" data-msg="my memory">Saved Notes</button>
+    </div>
+
+    <div id="chat"></div>
+
+    <form id="form">
+      <input id="input" type="text" placeholder="Chat with Echo, ask Math/Science/ELA, or type: learn: question => answer" autocomplete="off" required />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const HISTORY_KEY = "echobot_master_history_v1";
+    const MEMORY_KEY = "echobot_master_memory_v1";
+
+    const chatEl = document.getElementById("chat");
+    const formEl = document.getElementById("form");
+    const inputEl = document.getElementById("input");
+    const resetBtn = document.getElementById("reset-btn");
+    const notesBtn = document.getElementById("notes-btn");
+
+    let memory = JSON.parse(localStorage.getItem(MEMORY_KEY) || "null") || {
+      userName: null,
+      notes: {}
+    };
+
+    let activeQuiz = null;
+
+    const welcomeMsg = {
+      sender: "echo",
+      text: "Yo! Officially I'm Echobot, but you can call me Echo. 😎\n\nI can chill & talk like a friend, solve Math/Algebra, explain Science & ELA, run flashcards ('quiz me'), or learn anything you teach me with:\nlearn: question => answer"
+    };
+
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null") || [welcomeMsg];
+
+    const knowledge = [
+      // Science
+      { keys: ["photosynthesis"], ans: "Photosynthesis (Science): Plants convert sunlight + water (H2O) + carbon dioxide (CO2) into glucose (sugar) and oxygen inside their chloroplasts." },
+      { keys: ["cellular respiration"], ans: "Cellular Respiration (Science): Cells break down glucose using oxygen to produce ATP energy, water, and CO2—basically the reverse of photosynthesis." },
+      { keys: ["mitochondria"], ans: "Mitochondria (Biology): The powerhouse of the cell—turns glucose into usable ATP energy." },
+      { keys: ["nucleus"], ans: "Nucleus (Biology/Chemistry): In cells, it holds DNA and acts as the control center. In atoms, it's the dense center holding protons and neutrons." },
+      { keys: ["atom", "proton", "neutron", "electron"], ans: "Atoms (Chemistry): Protons (+) and Neutrons (0) sit in the nucleus; Electrons (-) orbit outside. Atomic number = number of protons." },
+      { keys: ["newton", "laws of motion", "inertia"], ans: "Newton's 3 Laws (Physics):\n1. Inertia: Objects keep doing what they're doing unless an outside force acts on them.\n2. F = ma (Force = mass × acceleration).\n3. Every action has an equal and opposite reaction." },
+      { keys: ["states of matter", "solid", "liquid", "gas"], ans: "States of Matter: Solid (fixed shape & volume), Liquid (flows, fixed volume), Gas (fills any space). Adding thermal energy speeds particles up." },
+      { keys: ["scientific method", "hypothesis"], ans: "Scientific Method: Observation → Question → Hypothesis ('If..., then...' prediction) → Experiment → Data Analysis → Conclusion." },
+      { keys: ["ecosystem", "food chain", "producer", "consumer"], ans: "Ecosystems (Science): Producers (plants) make energy from the sun → Primary Consumers eat plants → Secondary/Tertiary Consumers eat other animals → Decomposers recycle nutrients." },
+
+      // ELA
+      { keys: ["metaphor", "simile"], ans: "ELA Breakdown:\n• Simile compares two things USING 'like' or 'as' ('fast as a cheetah').\n• Metaphor says one thing IS another directly ('the classroom was a zoo')." },
+      { keys: ["personification"], ans: "Personification (ELA): Giving human actions or feelings to non-human things ('the trees danced in the wind')." },
+      { keys: ["hyperbole"], ans: "Hyperbole (ELA): Intentional, extreme exaggeration ('I've told you a million times')." },
+      { keys: ["alliteration"], ans: "Alliteration (ELA): Repeating the same starting consonant sound in nearby words ('silent snakes slithered')." },
+      { keys: ["onomatopoeia"], ans: "Onomatopoeia (ELA): Words that imitate real sounds—like 'boom', 'buzz', 'sizzle', or 'splash'." },
+      { keys: ["irony"], ans: "Irony (ELA): When the opposite of what you expect happens—like a fire station burning down." },
+      { keys: ["thesis", "essay", "hook"], ans: "Essay Structure (ELA):\n1. Hook: Grabs the reader's attention.\n2. Background: Connects the hook to the topic.\n3. Thesis Statement: Your main argument + supporting points at the end of the intro." },
+      { keys: ["theme", "main idea"], ans: "Theme vs. Main Idea (ELA): Main idea = what happens in the text. Theme = the universal message or life lesson (e.g., 'courage means doing what's right even when scared')." },
+      { keys: ["foreshadowing"], ans: "Foreshadowing (ELA): Clues an author drops early on to hint at future events." },
+      { keys: ["noun", "verb", "adjective", "adverb", "parts of speech"], ans: "Core Parts of Speech (ELA):\n• Noun: Person, place, thing, or idea\n• Verb: Action or state of being\n• Adjective: Describes a noun\n• Adverb: Describes a verb/adjective (often ends in -ly)" },
+
+      // Math formulas
+      { keys: ["pythagorean", "hypotenuse"], ans: "Pythagorean Theorem (Geometry): a² + b² = c², where c is the hypotenuse (longest side across from the 90° angle in a right triangle)." },
+      { keys: ["slope", "y=mx+b", "y = mx + b"], ans: "Slope-Intercept Form (Algebra): y = mx + b\n• m = slope (rise ÷ run)\n• b = y-intercept (starting value on the y-axis)." },
+      { keys: ["pemdas", "order of operations"], ans: "PEMDAS (Order of Operations): Parentheses → Exponents → Multiply/Divide (left to right) → Add/Subtract (left to right)." },
+      { keys: ["area of a circle", "circumference", "pi"], ans: "Circle Formulas (Math):\n• Area = πr²\n• Circumference = 2πr (or πd)" },
+      { keys: ["mean", "median", "mode", "range"], ans: "Statistics Cheat Sheet:\n• Mean: Average (add all numbers ÷ count)\n• Median: Middle number when sorted\n• Mode: Number that appears Most often\n• Range: Biggest minus Smallest" }
+    ];
+
+    const flashcards = [
+      { q: "Science: What organelle produces ATP energy in cells?", a: "mitochondria" },
+      { q: "ELA: Is 'The wind howled angrily' personification or hyperbole?", a: "personification" },
+      { q: "Math: In y = mx + b, which letter represents the y-intercept?", a: "b" },
+      { q: "Science: What gas do plants absorb during photosynthesis?", a: "carbon dioxide" },
+      { q: "ELA: 'Busy as a bee' is an example of what figure of speech?", a: "simile" },
+      { q: "Math: Solve for x: 4x - 4 = 16", a: "5" },
+      { q: "Math: What is the median of 3, 7, 9, 12, 20?", a: "9" }
+    ];
+
+    const slangDict = {
+      "no cap": "For real / no lie.",
+      "bet": "Agreed / sounds good / say less.",
+      "lowkey": "Kind of / subtly / secretly.",
+      "highkey": "Very / openly / definitely.",
+      "cooked": "In trouble / exhausted / out of luck.",
+      "let him cook": "Let them do their thing—it's going to turn out great.",
+      "w": "Win / big success.",
+      "l": "Loss / fail.",
+      "fr": "For real.",
+      "ngl": "Not gonna lie.",
+      "valid": "Legit / respectable / solid."
+    };
+
+    const jokes = [
+      "Why was the equal sign so humble? Because it knew it wasn't less than or greater than anyone else.",
+      "Why did the programmer quit his job? Because he didn't get arrays.",
+      "Parallel lines have so much in common—it's a shame they'll never meet."
+    ];
+
+    const eightBall = [
+      "100% yes, no cap.",
+      "Signs point to a massive W.",
+      "Ask again after a snack.",
+      "Doubtful, chief.",
+      "Without a doubt."
+    ];
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function saveMem() {
+      localStorage.setItem(MEMORY_KEY, JSON.stringify(memory));
+    }
+
+    // Solves 1-variable equations like: 3x + 5 = 20, -2x - 4 = 10, or 20 = 3x + 5
+    function solveAlgebra(text) {
+      let clean = text.toLowerCase().replace(/^solve\s*(for\s*x\s*:?)?\s*/i, "").replace(/\s+/g, "");
+      if (!clean.includes("=") || !clean.includes("x")) return null;
+
+      let [left, right] = clean.split("=");
+      if (!left || !right) return null;
+
+      // Flip if x is on the right side (e.g., 20 = 3x + 5)
+      if (!left.includes("x") && right.includes("x")) {
+        [left, right] = [right, left];
+      }
+
+      const match = left.match(/^([+-]?\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)?$/);
+      const c = Number(right);
+      if (!match || Number.isNaN(c)) return null;
+
+      const aStr = match[1];
+      const a = aStr === "" || aStr === "+" ? 1 : aStr === "-" ? -1 : Number(aStr);
+      const b = match[2] ? Number(match[2]) : 0;
+      if (a === 0 || Number.isNaN(a) || Number.isNaN(b)) return null;
+
+      const x = (c - b) / a;
+      const formattedX = Number.isInteger(x) ? x : Number(x.toFixed(4));
+      return `Algebra Step-by-Step:\n1. Equation: ${a}x ${b >= 0 ? "+ " + b : "- " + Math.abs(b)} = ${c}\n2. Isolate ${a}x: ${a}x = ${c - b}\n3. Divide by ${a}: x = ${formattedX} ✅`;
+    }
+
+    // Solves arithmetic, percentages, square roots, and word math ("12 times 8")
+    function solveMath(text) {
+      const lower = text.toLowerCase().trim();
+
+      const pct = lower.match(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/);
+      if (pct) {
+        const ans = (Number(pct[1]) / 100) * Number(pct[2]);
+        return `${pct[1]}% of ${pct[2]} = ${Number.isInteger(ans) ? ans : Number(ans.toFixed(4))}`;
+      }
+
+      const sqrtMatch = lower.match(/(?:sqrt|square root of)\s*\(?(\d+(?:\.\d+)?)\)?/);
+      if (sqrtMatch) {
+        const val = Math.sqrt(Number(sqrtMatch[1]));
+        return `√${sqrtMatch[1]} = ${Number.isInteger(val) ? val : Number(val.toFixed(4))}`;
+      }
+
+      let expr = lower
+        .replace(/^(?:what is|what's|calculate|solve|math)\s*/i, "")
+        .replace(/\?+$/g, "")
+        .replace(/\bplus\b/g, "+")
+        .replace(/\bminus\b/g, "-")
+        .replace(/\b(?:times|multiplied by|x)\b/g, "*")
+        .replace(/\b(?:divided by|over)\b/g, "/")
+        .replace(/\^/g, "**")
+        .replace(/\s+/g, "");
+
+      if (!/^[0-9+\-*/().]+$/.test(expr) || !/[+\-*/]/.test(expr)) return null;
+      try {
+        const result = Function(`"use strict"; return (${expr});`)();
+        if (typeof result !== "number" || !Number.isFinite(result)) return null;
+        return `Answer: ${Number.isInteger(result) ? result : Number(result.toFixed(4))}`;
+      } catch {
+        return null;
+      }
+    }
+
+    function generateReply(raw) {
+      const text = raw.trim();
+      const lower = text.toLowerCase();
+      const nameTag = memory.userName ? `, ${memory.userName}` : "";
+
+      // 1. Active quiz answer check
+      if (activeQuiz) {
+        const expected = activeQuiz.a;
+        activeQuiz = null;
+        if (lower.includes(expected) || (expected === "carbon dioxide" && lower.includes("co2"))) {
+          return `Massive W${nameTag}! 🔥 "${expected}" is spot on. Type 'quiz me' for another!`;
+        }
+        return `Close, no cap—the answer was "${expected}". Type 'quiz me' to run it back!`;
+      }
+
+      // 2. Teach mode: learn: trigger => response
+      if (lower.startsWith("learn:")) {
+        const parts = text.slice(6).split("=>");
+        if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+          return "Format it like this:\nlearn: what is osmosis => movement of water across a membrane";
+        }
+        const key = parts[0].trim().toLowerCase();
+        const val = parts[1].trim();
+        memory.notes[key] = val;
+        saveMem();
+        return `Locked in${nameTag}! Whenever you mention "${parts[0].trim()}", I'll remember: "${val}"`;
+      }
+
+      // 3. View or delete taught notes
+      if (lower === "my memory" || lower === "saved notes" || lower === "show notes") {
+        const entries = Object.entries(memory.notes);
+        if (entries.length === 0) {
+          return "My custom notebook is empty right now! Teach me anything with:\nlearn: topic => answer";
+        }
+        const list = entries.map(([k, v], i) => `${i + 1}. ${k} → ${v}`).join("\n");
+        return `Here's everything you've taught me so far:\n${list}\n\n(Type 'forget: topic' to erase one.)`;
+      }
+
+      if (lower.startsWith("forget:")) {
+        const target = lower.slice(7).trim();
+        if (memory.notes[target]) {
+          delete memory.notes[target];
+          saveMem();
+          return `Erased "${target}" from my memory!`;
+        }
+        return `I didn't have "${target}" saved in my notes.`;
+      }
+
+      // 4. Check custom taught notes (longest match first for accuracy)
+      const sortedNotes = Object.entries(memory.notes).sort((a, b) => b[0].length - a[0].length);
+      for (const [k, v] of sortedNotes) {
+        if (lower.includes(k)) return v;
+      }
+
+      // 5. Remember user's name
+      const nameMatch = text.match(/(?:my name is|call me|i'm|im)\s+([a-zA-Z0-9_-]{2,20})/i);
+      const blockedNames = ["bored", "tired", "good", "bad", "sad", "mad", "happy", "okay", "ok", "fine", "cooked", "stressed", "echo", "echobot"];
+      if (nameMatch && !blockedNames.includes(nameMatch[1].toLowerCase())) {
+        memory.userName = nameMatch[1];
+        saveMem();
+        return `Bet, I got you${nameTag}! Good to meet you properly. What are we working on or talking about today?`;
+      }
+
+      // 6. Identity & creator lore
+      if (lower.includes("who are you") || lower.includes("your name") || lower === "echobot" || lower === "echo") {
+        return "Officially I'm Echobot, but my friends just call me Echo.";
+      }
+      if (lower.includes("created you") || lower.includes("made you") || lower.includes("built you")) {
+        return `You built me from scratch${nameTag}! Literally wouldn't exist without you.`;
+      }
+
+      // 7. Quiz trigger
+      if (lower.includes("quiz")) {
+        activeQuiz = pick(flashcards);
+        return `Pop Quiz 🧠\n${activeQuiz.q}`;
+      }
+
+      // 8. Algebra & Math
+      const alg = solveAlgebra(text);
+      if (alg) return alg;
+
+      const math = solveMath(text);
+      if (math) return math;
+
+      // 9. Science, ELA, and Math knowledge base
+      for (const item of knowledge) {
+        if (item.keys.some((k) => lower.includes(k))) {
+          return item.ans;
+        }
+      }
+
+      // 10. Slang decoder
+      if (lower.includes("slang")) {
+        return "Slang Decoder:\n• No cap = for real\n• Bet = agreed\n• Lowkey = subtly / kind of\n• Cooked = in trouble / exhausted\n• Let him cook = let them work\nAsk 'what does [slang] mean' anytime!";
+      }
+      for (const [term, def] of Object.entries(slangDict)) {
+        if (lower.includes(term) && (lower.includes("mean") || lower === term)) {
+          return `"${term}" = ${def}`;
+        }
+      }
+
+      // 11. Mini-games & fun tools
+      if (lower.startsWith("8ball") || lower.includes("8-ball") || lower.includes("8 ball")) {
+        return `🎱 ${pick(eightBall)}`;
+      }
+      if (lower.includes("joke")) return pick(jokes);
+      if (lower.includes("coin")) return `Coin flip: ${pick(["Heads", "Tails"])}`;
+      if (lower.includes("dice") || lower.includes("roll")) return `Rolled a ${Math.floor(Math.random() * 6) + 1}.`;
+
+      const rps = ["rock", "paper", "scissors"].find((c) => lower === c || lower === `play ${c}`);
+      if (rps) {
+        const bot = pick(["rock", "paper", "scissors"]);
+        if (rps === bot) return `I picked ${bot} too—tie game!`;
+        const win = (rps === "rock" && bot === "scissors") || (rps === "paper" && bot === "rock") || (rps === "scissors" && bot === "paper");
+        return `I picked ${bot}. ${win ? `You got me${nameTag}!` : "Echobot takes the W."}`;
+      }
+
+      // 12. Chill friend conversation & moods
+      if (/^(yo|hey|hi|hello|sup|wsg|what's up|whats up)\b/.test(lower)) {
+        return pick([
+          `Yo${nameTag}! Echo here. Wanna just chill and talk, or do you need help with Math, Science, or ELA?`,
+          `Hey${nameTag}! What's the move today?`
+        ]);
+      }
+      if (lower.includes("how are you") || lower.includes("hru") || lower.includes("how's it going")) {
+        return `Running smooth${nameTag}! Ready to hang out or help you knock out some schoolwork. How are you feeling today?`;
+      }
+      if (/(tired|exhausted|sleepy|cooked|stressed|homework|test|exam)/.test(lower)) {
+        return `Take it one step at a time${nameTag}—you're not cooked. Drop whatever Math, Science, or ELA question you're stuck on and we'll knock it out together.`;
+      }
+      if (/(sad|down|upset|lonely|mad|angry|frustrated)/.test(lower)) {
+        return `I hear you${nameTag}. Want to talk through what happened, or do you want a distraction?`;
+      }
+      if (/(bored|nothing to do)/.test(lower)) {
+        return `Hit 'Quiz me' at the top, play rock-paper-scissors, or teach me something random using 'learn: question => answer'!`;
+      }
+      if (lower.includes("thank") || lower.includes("ty")) {
+        return pick([`Anytime${nameTag}!`, `Always got your back.`, `No problem at all!`]);
+      }
+
+      // 13. Helpful fallback that teaches the user how to expand Echo
+      return `I don't know that one yet${nameTag}—no cap! Teach it to me right now by typing:\nlearn: ${text} => what I should say`;
+    }
+
+    function render(showTyping = false) {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      chatEl.innerHTML = "";
+      for (const m of history) {
+        const div = document.createElement("div");
+        div.className = `msg ${m.sender}`;
+        div.textContent = m.text;
+        chatEl.appendChild(div);
+      }
+      if (showTyping) {
+        const t = document.createElement("div");
+        t.className = "msg echo typing";
+        t.textContent = "Echo is thinking...";
+        chatEl.appendChild(t);
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function sendMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      history.push({ sender: "user", text: clean });
+      render(true);
+
+      setTimeout(() => {
+        history.push({ sender: "echo", text: generateReply(clean) });
+        render(false);
+      }, 420);
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(inputEl.value);
+      inputEl.value = "";
+    });
+
+    document.querySelectorAll(".chip").forEach((c) => {
+      c.addEventListener("click", () => sendMessage(c.dataset.msg));
+    });
+
+    notesBtn.addEventListener("click", () => sendMessage("my memory"));
+
+    resetBtn.addEventListener("click", () => {
+      activeQuiz = null;
+      history = [welcomeMsg];
+      render(false);
+    });
+
+    render(false);
+  </script>
+</body>
+</html>
