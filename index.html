@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Echo AI — Offline Pro</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --user: #2563eb;
+      --echo: #1f2a48;
+      --border: #2c3a63;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 640px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+    .subtitle { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+    .clear-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .clear-btn:hover { color: var(--text); border-color: var(--accent); }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 20px 0;
+    }
+    .chip {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); }
+    #chat {
+      height: 410px;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .user { background: var(--user); align-self: flex-end; }
+    .echo { background: var(--echo); border: 1px solid var(--border); align-self: flex-start; }
+    .typing { font-style: italic; color: var(--muted); }
+    form {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+    input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    button[type="submit"] {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #061224;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Echo AI</h1>
+        <p class="subtitle">Offline Pro • Teachable browser brain</p>
+      </div>
+      <button class="clear-btn" id="clear-btn" type="button">Reset chat</button>
+    </header>
+
+    <div class="chips">
+      <button class="chip" type="button" data-msg="8ball will I ace this?">Magic 8-Ball</button>
+      <button class="chip" type="button" data-msg="roast me">Roast me</button>
+      <button class="chip" type="button" data-msg="hype me">Hype me</button>
+      <button class="chip" type="button" data-msg="tell me a joke">Joke</button>
+      <button class="chip" type="button" data-msg="flip a coin">Coin flip</button>
+      <button class="chip" type="button" data-msg="rock">Play RPS</button>
+    </div>
+
+    <div id="chat"></div>
+
+    <form id="chat-form">
+      <input id="input" type="text" placeholder="Message Echo or type: learn: question => answer" autocomplete="off" required />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const HISTORY_KEY = "echo_pro_history_v1";
+    const BRAIN_KEY = "echo_pro_learned_v1";
+
+    const chatEl = document.getElementById("chat");
+    const formEl = document.getElementById("chat-form");
+    const inputEl = document.getElementById("input");
+    const clearBtn = document.getElementById("clear-btn");
+
+    const starterMessages = [
+      {
+        sender: "echo",
+        text: "Yo! I'm Echo (Offline Pro). Try the buttons above, ask me math, or teach me new replies anytime by typing:\nlearn: your question => my answer"
+      }
+    ];
+
+    const jokes = [
+      "Why did the programmer quit his job? Because he didn't get arrays.",
+      "I told my code a joke, and it threw an exception.",
+      "My browser has 47 tabs open and 3 of them are definitely 'just one quick thing.'"
+    ];
+
+    const roasts = [
+      "You're the reason shampoo bottles have instructions.",
+      "I'd agree with you, but then we'd both be wrong.",
+      "Your browser history probably looks like a crime scene of unfinished projects."
+    ];
+
+    const hypes = [
+      "You literally built your own AI website from scratch—most people don't even know what HTML stands for.",
+      "Main character energy detected. Keep shipping cool stuff.",
+      "Zero APIs, zero excuses, 100% locked in. You've got this."
+    ];
+
+    const eightBall = [
+      "100% yes.",
+      "Signs point to yes.",
+      "Ask again after lunch.",
+      "Doubtful, chief.",
+      "Outlook not so good.",
+      "Without a doubt."
+    ];
+
+    const fallbackReplies = [
+      "I don't know that one yet! Teach me by typing:\nlearn: " + "what you just said" + " => what I should reply",
+      "Echoes back: My offline brain is drawing a blank. Try '8ball', 'roast me', 'hype me', or teach me with 'learn:'.",
+      "Interesting... want to flip a coin, roll dice, or train me on that phrase using 'learn: question => answer'?"
+    ];
+
+    let learned = JSON.parse(localStorage.getItem(BRAIN_KEY) || "{}");
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null") || [...starterMessages];
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function safeMath(expr) {
+      const cleaned = expr.replace(/\s+/g, "");
+      if (!/^[0-9+\-*/().]+$/.test(cleaned) || !/[+\-*/]/.test(cleaned)) return null;
+      try {
+        const result = Function(`"use strict"; return (${cleaned});`)();
+        return typeof result === "number" && Number.isFinite(result) ? result : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function replyTo(raw) {
+      const text = raw.trim();
+      const lower = text.toLowerCase();
+
+      // Teach mode: learn: trigger => response
+      if (lower.startsWith("learn:")) {
+        const parts = text.slice(6).split("=>");
+        if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+          return "Format it like this:\nlearn: who created you => Kareem built me!";
+        }
+        const trigger = parts[0].trim().toLowerCase();
+        const response = parts[1].trim();
+        learned[trigger] = response;
+        localStorage.setItem(BRAIN_KEY, JSON.stringify(learned));
+        return `Locked in! Next time someone says "${parts[0].trim()}", I'll say "${response}".`;
+      }
+
+      // Check custom learned phrases first
+      for (const [trigger, response] of Object.entries(learned)) {
+        if (lower.includes(trigger)) return response;
+      }
+
+      if (/^(hi|hey|hello|yo|sup)\b/.test(lower)) {
+        return "Yo! Echo here. Ready to chat, roast, hype you up, or learn new tricks.";
+      }
+      if (lower.includes("who are you") || lower.includes("your name")) {
+        return "I'm Echo—your custom-built, zero-API browser AI.";
+      }
+      if (lower.startsWith("8ball") || lower.includes("8-ball") || lower.includes("8 ball")) {
+        return `🎱 ${pick(eightBall)}`;
+      }
+      if (lower.includes("roast")) return pick(roasts);
+      if (lower.includes("hype") || lower.includes("compliment")) return pick(hypes);
+      if (lower.includes("joke")) return pick(jokes);
+      if (lower.includes("coin")) return `Coin flip: ${pick(["Heads", "Tails"])}`;
+      if (lower.includes("dice") || lower.includes("roll")) {
+        return `Rolled a ${Math.floor(Math.random() * 6) + 1}.`;
+      }
+
+      const rpsChoices = ["rock", "paper", "scissors"];
+      const userRps = rpsChoices.find((c) => lower === c || lower.includes(`rps ${c}`));
+      if (userRps) {
+        const botRps = pick(rpsChoices);
+        if (userRps === botRps) return `I picked ${botRps} too—tie game!`;
+        const wins =
+          (userRps === "rock" && botRps === "scissors") ||
+          (userRps === "paper" && botRps === "rock") ||
+          (userRps === "scissors" && botRps === "paper");
+        return `I picked ${botRps}. ${wins ? "You got me on that one!" : "Echo takes the W."}`;
+      }
+
+      const mathAns = safeMath(lower);
+      if (mathAns !== null) return `${text} = ${mathAns}`;
+
+      return pick(fallbackReplies);
+    }
+
+    function render(showTyping = false) {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      chatEl.innerHTML = "";
+      for (const m of history) {
+        const div = document.createElement("div");
+        div.className = `msg ${m.sender}`;
+        div.textContent = m.text;
+        chatEl.appendChild(div);
+      }
+      if (showTyping) {
+        const typingDiv = document.createElement("div");
+        typingDiv.className = "msg echo typing";
+        typingDiv.textContent = "Echo is typing...";
+        chatEl.appendChild(typingDiv);
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function sendMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      history.push({ sender: "user", text: clean });
+      render(true);
+
+      setTimeout(() => {
+        history.push({ sender: "echo", text: replyTo(clean) });
+        render(false);
+      }, 420);
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(inputEl.value);
+      inputEl.value = "";
+    });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => sendMessage(chip.dataset.msg));
+    });
+
+    clearBtn.addEventListener("click", () => {
+      history = [...starterMessages];
+      render(false);
+    });
+
+    render(false);
+  </script>
+</body>
+</html>
