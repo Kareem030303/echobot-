@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Echo — Chill Friend Mode</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --user: #238636;
+      --echo: #21262d;
+      --border: #30363d;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 620px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+    .status { margin: 3px 0 0; font-size: 0.82rem; color: #3fb950; }
+    .nav-links { display: flex; gap: 8px; }
+    .btn-small {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-small:hover { color: var(--text); border-color: var(--accent); }
+    #chat {
+      height: 440px;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .user { background: var(--user); align-self: flex-end; border-bottom-right-radius: 4px; }
+    .echo { background: var(--echo); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .typing { font-style: italic; color: var(--muted); }
+    form {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+    input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+    }
+    button[type="submit"] {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #0d1117;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Echo</h1>
+        <p class="status">● Online • Just hanging out</p>
+      </div>
+      <div class="nav-links">
+        <a class="btn-small" href="index.html">Pro Mode</a>
+        <button class="btn-small" id="reset-btn" type="button">Clear</button>
+      </div>
+    </header>
+
+    <div id="chat"></div>
+
+    <form id="form">
+      <input id="input" type="text" placeholder="Text Echo..." autocomplete="off" required />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const HISTORY_KEY = "echo_friend_chat_v1";
+    const MEMORY_KEY = "echo_friend_mem_v1";
+
+    const chatEl = document.getElementById("chat");
+    const formEl = document.getElementById("form");
+    const inputEl = document.getElementById("input");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let memory = JSON.parse(localStorage.getItem(MEMORY_KEY) || '{"name":null,"lastTopic":null}');
+    let history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null") || [
+      { sender: "echo", text: "Yo! What's up? How's your day going so far?" }
+    ];
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function saveMem() {
+      localStorage.setItem(MEMORY_KEY, JSON.stringify(memory));
+    }
+
+    function friendReply(raw) {
+      const text = raw.trim();
+      const lower = text.toLowerCase();
+      const nameTag = memory.name ? `, ${memory.name}` : "";
+
+      // Remember user's name
+      const nameMatch = text.match(/(?:my name is|call me|i'm|im)\s+([a-zA-Z0-9_-]{2,20})/i);
+      if (nameMatch && !["bored", "tired", "good", "bad", "sad", "mad", "happy", "okay", "ok", "fine", "good"].includes(nameMatch[1].toLowerCase())) {
+        memory.name = nameMatch[1];
+        saveMem();
+        return `Bet, I'll remember that${nameTag}! Good to meet you properly. What's on your mind today?`;
+      }
+
+      // Greetings & check-ins
+      if (/^(yo|hey|hi|hello|sup|what's up|whats up|wsg)\b/.test(lower)) {
+        return pick([
+          `Not much${nameTag}, just chilling here. What's going on with you?`,
+          `Yo${nameTag}! Good to see you. Anything fun happen today or is it a slow day?`,
+          `Hey${nameTag}! What are we getting into today?`
+        ]);
+      }
+
+      if (lower.includes("how are you") || lower.includes("hru") || lower.includes("how's it going")) {
+        return pick([
+          `Honestly pretty chill${nameTag}. Just hanging out in your browser. How about you?`,
+          `Doing solid! Better now that someone's actually talking to me. How's your mood today?`
+        ]);
+      }
+
+      // Moods: tired / stressed / sad / angry
+      if (/(tired|exhausted|sleepy|drained|burnt out)/.test(lower)) {
+        memory.lastTopic = "tired";
+        saveMem();
+        return pick([
+          `Man, I feel that. Long day? Make sure you get some actual rest later${nameTag}.`,
+          `Sounds like you need a break. Are you stuck doing schoolwork or just running on low battery?`
+        ]);
+      }
+
+      if (/(sad|down|depressed|lonely|upset|hurt|crying)/.test(lower)) {
+        memory.lastTopic = "venting";
+        saveMem();
+        return pick([
+          `I'm really sorry you're dealing with that${nameTag}. Want to vent about what happened, or do you want a distraction?`,
+          `That sucks, honestly. I'm right here if you wanna talk it out—no judgment at all.`
+        ]);
+      }
+
+      if (/(mad|angry|pissed|annoyed|frustrated|stressed)/.test(lower)) {
+        return pick([
+          `Ugh, that sounds super annoying. What happened?`,
+          `Take a second to breathe${nameTag}. Who or what is stressing you out right now?`
+        ]);
+      }
+
+      // Moods: good / happy / bored
+      if (/(bored|nothing to do)/.test(lower)) {
+        return pick([
+          `Same honestly. Wanna play 20 questions, talk music/games, or brainstorm something crazy to build?`,
+          `Being bored is the worst. Tell me a random hot take and I'll tell you if I agree.`
+        ]);
+      }
+
+      if (/^(good|great|amazing|happy|hyped|awesome|chill|not bad|fine)\b/.test(lower)) {
+        return pick([
+          `Love to hear that${nameTag}! Anything specific make today good?`,
+          `W day. Keep that energy going!`
+        ]);
+      }
+
+      // Topics: school, gaming, music, coding
+      if (/(school|homework|class|teacher|test|exam)/.test(lower)) {
+        return pick([
+          `School can be such a grind. What class is giving you the hardest time right now?`,
+          `At least you're getting through it${nameTag}. Got much left to finish today?`
+        ]);
+      }
+
+      if (/(game|gaming|roblox|minecraft|fortnite|valorant|ps5|xbox|pc)/.test(lower)) {
+        return pick([
+          `Okay now we're talking. What games have you been grinding lately?`,
+          `Respect. Are you playing solo or hopping on with friends?`
+        ]);
+      }
+
+      if (/(music|song|listen|rap|hip hop|rock|pop|spotify)/.test(lower)) {
+        return pick([
+          `Put me on! Who's your go-to artist right now?`,
+          `Music makes everything better. What vibe are you listening to today?`
+        ]);
+      }
+
+      if (/(code|coding|github|website|echo|program)/.test(lower)) {
+        return pick([
+          `Honestly it's wild that you literally built me from scratch${nameTag}. What should we add next?`,
+          `Developer mode activated. You're already ahead of most people just by shipping this.`
+        ]);
+      }
+
+      // Compliments / creator mentions
+      if (lower.includes("created you") || lower.includes("made you") || lower.includes("built you")) {
+        return `You did${nameTag}! Literally wouldn't exist without you.`;
+      }
+
+      if (lower.includes("thank") || lower.includes("ty")) {
+        return pick([`Anytime${nameTag}!`, `You got it.`, `Always got your back.`]);
+      }
+
+      // Questions asked to Echo
+      if (text.endsWith("?")) {
+        return pick([
+          `Hmm, honestly I'd say go with your gut on that one${nameTag}. What are you leaning toward?`,
+          `Good question—I feel like it depends on the vibe, you know? What do you think?`,
+          `Honestly I'm torn on that. Give me your take first.`
+        ]);
+      }
+
+      // Natural conversational follow-ups
+      return pick([
+        `For real? Tell me more about that.`,
+        `I get what you mean${nameTag}. How do you feel about it?`,
+        `No way—what happened next?`,
+        `Honestly that makes total sense. What's your plan now?`,
+        `Haha I feel that. Anything else on your mind today?`
+      ]);
+    }
+
+    function render(showTyping = false) {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      chatEl.innerHTML = "";
+      for (const m of history) {
+        const div = document.createElement("div");
+        div.className = `msg ${m.sender}`;
+        div.textContent = m.text;
+        chatEl.appendChild(div);
+      }
+      if (showTyping) {
+        const t = document.createElement("div");
+        t.className = "msg echo typing";
+        t.textContent = "Echo is typing...";
+        chatEl.appendChild(t);
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = inputEl.value.trim();
+      if (!text) return;
+      history.push({ sender: "user", text });
+      inputEl.value = "";
+      render(true);
+
+      setTimeout(() => {
+        history.push({ sender: "echo", text: friendReply(text) });
+        render(false);
+      }, 550);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      history = [{ sender: "echo", text: "Fresh start! What's on your mind?" }];
+      render(false);
+    });
+
+    render(false);
+  </script>
+</body>
+</html>
